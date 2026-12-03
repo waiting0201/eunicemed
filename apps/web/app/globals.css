@@ -64,6 +64,12 @@
     scroll-behavior: smooth;
   }
 
+  /* 型錄篩選／分頁連結都帶 #grid（見 FilterChips）。header 是 76px sticky，
+     小螢幕上 section 的上內距不夠，不讓位的話篩選列會被蓋住一截 */
+  #grid {
+    scroll-margin-top: 76px;
+  }
+
   body {
     font-family: var(--font-sans);
     color: var(--color-body);

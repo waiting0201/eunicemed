@@ -59,7 +59,9 @@ export function Pagination({
     for (const [k, v] of Object.entries(query)) if (v && k !== 'page') q.set(k, v);
     if (n > 1) q.set('page', String(n));
     const s = q.toString();
-    return s ? `${basePath}?${s}` : basePath;
+    // 型錄翻頁落在產品格（`#grid`）而不是頁首 —— 見 FilterChips 的說明
+    const hash = variant === 'catalogue' ? '#grid' : '';
+    return (s ? `${basePath}?${s}` : basePath) + hash;
   };
 
   const arrows = variant === 'catalogue';

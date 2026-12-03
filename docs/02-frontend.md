@@ -97,6 +97,7 @@ apps/web/
 > **模板頁的 `GET /pages/{key}`** 只取共用 labels 與 CTA 文案（[09](09-page-blocks.md) §0.2），主要內容來自實體端點。兩者於 Server Component 內並行 `Promise.all` 取得。
 >
 > **篩選一律走 query string**（`?collection=`、`?bodyPart=`、`?sub=`），不產生可索引 URL；子分類是唯一有獨立 URL 的產品維度（見 [06-sitemap.md](06-sitemap.md) §2）。
+> 篩選 chip 與型錄分頁的連結一律帶 `#grid`，點完畫面停在篩選列而不是跳回頁首（2026-12 客戶回報，見 `components/FilterChips.tsx`）。
 
 ---
 

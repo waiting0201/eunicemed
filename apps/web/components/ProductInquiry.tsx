@@ -72,7 +72,11 @@ const S = {
   submit: css`margin-top:16px;background:#16333B;color:#fff;border:none;font-family:inherit;font-weight:620;font-size:.95rem;padding:13px 30px;border-radius:999px;cursor:pointer;`,
   /** 錯誤訊息是本站補的：mockup4 的表單不會送出 */
   error: css`margin-top:12px;font-size:.9rem;color:#B3261E;`,
-  status: css`font-size:.95rem;`,
+  /**
+   * 送出成功的訊息是本站補的狀態（mockup4 的表單不會送出）。色帶 `band` 是白字，
+   * 這裡不寫顏色會繼承成白字壓在白卡上 —— 客戶回報要反白才看得到。
+   */
+  status: css`font-size:.95rem;color:#16333B;`,
 } as const;
 
 /**

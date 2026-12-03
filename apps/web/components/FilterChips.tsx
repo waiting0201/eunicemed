@@ -23,6 +23,13 @@ const ALL: Record<Locale, string> = { en: 'All', 'zh-TW': '全部' };
  * </p>
  *
  * <p>
+ * 每個 chip 都連到 `#grid`（三支型錄頁的篩選＋產品格區塊）。換 query 會重新渲染整個
+ * page segment，App Router 預設把畫面捲回頁首，使用者得再往下捲才看得到結果
+ * （2026-12 客戶回報）。錨點讓點完的畫面停在篩選列、結果緊接在下；`LinkChips`
+ * 換到子分類頁也一樣，子分類頁同樣有 `#grid`。sticky header 的避讓在 globals.css。
+ * </p>
+ *
+ * <p>
  * 每個 chip 的數字來自 API 的 facet。注意這些數字**不受同維度篩選影響** ——
  * 選了 Care 之後 Protect 仍顯示它自己的總數，這樣使用者才知道切過去有沒有東西
  * （docs/04 §4）。看起來「沒有跟著變」是正確行為。
@@ -101,7 +108,7 @@ function Chip({
 }) {
   return (
     <Link
-      href={href}
+      href={`${href}#grid`}
       aria-current={active ? 'true' : undefined}
       style={active ? { ...S.chipActive, ...ACTIVE[tone] } : S.chipIdle}
       className={active ? 'hover:text-white' : undefined}
