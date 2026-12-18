@@ -83,25 +83,25 @@ function BackupCard() {
         </div>
 
         <div className="panel-body flex flex-col gap-3 text-[0.875rem]">
-          <p className="max-w-[68ch]" style={{ color: 'var(--text-secondary)' }}>
+          <p style={{ color: 'var(--text-secondary)' }}>
             {/* 一句一行寫成字串相加：JSX 的換行會變成空格，夾在中文句子之間很顯眼 */}
             {'把整個資料庫（每張表一個 JSON 檔）和所有上傳的圖片、PDF 打包成一個 zip。' +
               '按下後約一分鐘內開始產生，圖片多時需要數分鐘，這段時間可以離開本頁。' +
               '系統只保留最近 5 份，更舊的會自動刪除。這裡只能匯出，不提供還原。'}
           </p>
 
-          <p role="note" className="alert max-w-[68ch]">
+          <p role="note" className="alert">
             {'備份檔內含表單收件匣的個人資料，以及後台帳號的密碼雜湊。' +
               '請存放在只有管理者能存取的位置，不要以電子郵件或通訊軟體傳送，用完即刪除。'}
           </p>
 
           {create.error && (
-            <p role="alert" className="alert max-w-[68ch]">
+            <p role="alert" className="alert">
               {create.error.message}
             </p>
           )}
           {downloadError && (
-            <p role="alert" className="alert max-w-[68ch]">
+            <p role="alert" className="alert">
               {downloadError}
             </p>
           )}
