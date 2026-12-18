@@ -6,7 +6,7 @@
 > [docs/api-routes.md](docs/api-routes.md) 是**路由契約**（與 `Api/Routing/AppRouter.cs` 逐條對應）。
 > 三份不要互相抄，各司其職。
 
-**最後更新**：2026-10-12
+**最後更新**：2026-12-18
 
 ---
 
@@ -68,6 +68,13 @@ Downloads／Where to Buy 的 band 原本寫死在前端（2026-08-30 的定案�
   `mediaId`。先前選完就傳，按取消或改選一張都會在 Blob 留下清不掉的孤兒圖
   （後台沒有媒體庫畫面）。見 [docs/03](docs/03-cms.md) §6。
 
+**2026-12-18 資料備份**：後台新增「網站設定」頁（只有 Admin 看得到），一顆按鈕把整個資料庫（每張表一個 JSON）
+與 `media`／`media-originals` 的上傳檔打包成 zip。按鈕只排隊，由新的 `BackupFunction`（每分鐘 Timer）串流寫進
+私有容器 `backups`，下載走 15 分鐘唯讀 SAS；只留最近 5 份，Storage 另有 30 天 lifecycle 規則。
+本機以獨立的測試 DB＋臨時 Azurite 驗收通過（筆數逐表比對 `COUNT(*)`、409／401／403、第 6 份淘汰最舊、失敗收尾）。
+⚠️ **需要跑一次 `infra.yml`** 才會建立 `backups` 容器與 lifecycle 規則（容器另有程式端 `CreateIfNotExists` 兜底）。
+見 [docs/04](docs/04-api.md) §6「資料備份」、[docs/07](docs/07-azure-deployment.md) §1.1。
+
 剩下的是內容工作（17 個子分類落地頁文案、認證文案）與上線收尾（自訂網域、監控告警）。
 
 ---
@@ -90,10 +97,10 @@ Downloads／Where to Buy 的 band 原本寫死在前端（2026-08-30 的定案�
 |---|---|---|
 | 規格文件 | ✅ | 15 份，見 [CLAUDE.md](CLAUDE.md) §3 |
 | 資料模型 | ✅ | **53 張表**全數完成（`ContactSubmission` 於 2026-08-28 補上，含 `IX_Contact_Ip`；`AuditLog` 於 2026-08-30 移除）|
-| API | ✅ | `AppRouter` 共 **141** 條分派（`PUT or PATCH` 合併寫的算一條）。Phase 0–7 全數完成，契約表上**已無待實作端點**（2026-08-31 補上 `media/{id}/reprocess` 與 reCAPTCHA v3）|
+| API | ✅ | `AppRouter` 共 **144** 條分派（`PUT or PATCH` 合併寫的算一條）。Phase 0–7 全數完成，契約表上**已無待實作端點**（2026-08-31 補上 `media/{id}/reprocess` 與 reCAPTCHA v3）|
 | 前台 `apps/web` | ✅ | 18 頁全數可運作，**版型已逐元素照抄 mockup4**（`mockup:check` 18/18 100%，見 §四）；手機／平板已完成並實測；三支表單已恢復送出 |
 | 後台 `apps/admin` | 🟡 | 全部畫面可運作（含表單收件匣）。**2026-08-29 第二次收斂**：側欄 16 → 9 項，圖片改為欄位就地上傳，認證收進「關於我們」、分類與系列收進「產品」（見 [docs/15](docs/15-cms-scope.md) §7）。2026-08-31 補上**相關產品編輯器**（先前後台完全沒有這一格）—— API 端已實測，**UI 尚未有人在瀏覽器點過** |
-| 基礎設施 `infra/` | ✅ | 已部署至 `EuniceMedUS`（West US 2）：Storage／Function App／SWA 共 13 個資源 |
+| 基礎設施 `infra/` | ✅ | 已部署至 `EuniceMedUS`（West US 2）：Storage／Function App／SWA 共 13 個資源（2026-12-18 範本再加 `backups` 容器與 lifecycle 規則，**待部署**）|
 | CI/CD `.github/` | ✅ | 三支都在跑：infra／web／api 皆實際部署成功，api 的啟動健康檢查自 2026-08-19 起通過（最近一次 2026-08-30）|
 
 ---
@@ -134,7 +141,7 @@ Downloads／Where to Buy 的 band 原本寫死在前端（2026-08-30 的定案�
 
 ## 三、API 端點
 
-`AppRouter` 共 **141** 條分派（`PUT or PATCH` 合併寫的算一條）。完整契約見 [docs/api-routes.md](docs/api-routes.md)。
+`AppRouter` 共 **144** 條分派（`PUT or PATCH` 合併寫的算一條；2026-12-18 加資料備份 3 條）。完整契約見 [docs/api-routes.md](docs/api-routes.md)。
 
 > ✅ **2026-08-31 已逐條核對過**：把兩邊都展開成「方法 + 正規化路徑」後各為 **158 條，完全一致**
 > （`AppRouter` 的 141 條分派裡有 17 條是 `PUT or PATCH` 合寫的；契約表的 `[/{id}]` 是一組 CRUD 的壓縮寫法）。
@@ -191,6 +198,7 @@ Downloads／Where to Buy 的 band 原本寫死在前端（2026-08-30 的定案�
 | 轉址 | ✅ | 路徑正規化、自我轉址 400、重複來源 409。**沒有後台畫面** —— 舊站對照走 `.http`，日常由 `RedirectWriter` 自動產生 |
 | ~~選單／設定~~ | — | **端點已移除**（2026-08-29，docs/15 §7.4）|
 | 表單收件匣 | ✅ | 列表（篩選＋分頁）／詳情／標記狀態／CSV 匯出；未處理筆數併進 `/admin/summary`。詳情帶 `recaptchaScore` |
+| 資料備份 `admin/backups` | ✅ | **Admin only（含讀取）**。排隊（202／409）、清單、15 分鐘唯讀 SAS；背景由 `BackupFunction`（Timer）執行。本機驗收通過，**正式站尚未部署** |
 
 ---
 
@@ -305,6 +313,7 @@ News 與 Insights 的卡被當成同一種、麵包屑最後一節顏色錯。
 | ~~導覽選單／轉址／設定~~ | **已移除**（2026-08-29，見 [docs/15](docs/15-cms-scope.md) §7.4／§7.5）|
 | 使用者 | ✅ 可運作（角色、停用、重設密碼、解鎖、刪除）。密碼至少 6 碼，**不強制首次改密**（2026-09-16）|
 | 表單收件匣 | ✅ 可運作（依類型／狀態篩選、分頁、詳情對話框、標記已處理／垃圾、CSV 匯出、詳情顯示 reCAPTCHA 分數）<br>不掛完整度儀表 —— 來信沒有翻譯這個維度；側欄改用未處理筆數徽章 |
+| 網站設定（資料備份） | ✅ 可運作，**側欄入口只對 Admin 顯示**（2026-12-18）。建立備份、狀態徽章（形狀區分四態）、表／筆／檔案數、台北時間、下載；有進行中的工作才每 3 秒輪詢。已在瀏覽器實測建立與輪詢；下載按鈕的連結以 curl 驗證 |
 
 ---
 

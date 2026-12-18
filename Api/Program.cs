@@ -114,6 +114,9 @@ var host = new HostBuilder()
         services.AddScoped<SiteHandler>();
         services.AddScoped<ContactHandler>();
         services.AddScoped<AdminSummaryHandler>();
+        services.AddScoped<AdminBackupHandler>();
+        // 資料備份：Handler 排隊、BackupFunction（Timer）執行，兩邊共用
+        services.AddScoped<BackupService>();
         services.AddScoped<MediaUsageWriter>();
         services.AddScoped<RedirectWriter>();
 

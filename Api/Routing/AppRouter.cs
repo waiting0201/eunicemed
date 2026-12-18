@@ -44,7 +44,8 @@ public sealed class AppRouter(
     AdminContentHandler adminContent,
     SiteHandler        site,
     ContactHandler     contact,
-    AdminSummaryHandler summary)
+    AdminSummaryHandler summary,
+    AdminBackupHandler backups)
 {
     public async Task<IActionResult> RouteAsync(HttpRequest req, string route)
     {
@@ -292,6 +293,12 @@ public sealed class AppRouter(
             ("GET",   ["admin", "contact-submissions", var id])   => await contact.GetAsync(id),
             ("PATCH", ["admin", "contact-submissions", var id])   => await contact.UpdateStatusAsync(req, id),
 
+            // ── Admin：資料備份（Admin only，連清單都是）──────────────────
+            // 建立只排隊（202），由 BackupFunction 每分鐘撿起來跑；下載拿 15 分鐘的唯讀 SAS
+            ("GET",  ["admin", "backups"])                => await backups.GetListAsync(req),
+            ("POST", ["admin", "backups"])                => await backups.CreateAsync(req),
+            ("GET",  ["admin", "backups", var id, "link"]) => await backups.GetLinkAsync(req, id),
+
             // ── Admin：Users（Admin only）─────────────────────────────────
             ("GET",    ["admin", "users"])         => await users.GetAllAsync(),
             ("POST",   ["admin", "users"])         => await users.CreateAsync(req),
@@ -344,6 +351,10 @@ public sealed class AppRouter(
 
             // 使用者管理：Admin only
             (_, ["admin", "users", ..]) => Admins,
+
+            // 資料備份：Admin only，**讀取也是** —— zip 內含個資與密碼雜湊，
+            // 清單本身雖然沒有個資，但連結端點也是 GET，必須排在「其餘後台 GET 登入即可」之前
+            (_, ["admin", "backups", ..]) => Admins,
 
             // 舊站匯入：Admin only（會一次改動全部 149 筆，docs/05 §4.1）
             ("POST", ["admin", "products", "import"]) => Admins,

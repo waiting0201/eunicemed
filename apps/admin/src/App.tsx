@@ -14,6 +14,7 @@ import { Locations } from './routes/Locations';
 import { Pages } from './routes/Pages';
 import { PageEdit } from './routes/PageEdit';
 import { Users } from './routes/Users';
+import { Settings } from './routes/Settings';
 import { Taxonomy } from './routes/Taxonomy';
 import { Collections } from './routes/Collections';
 import { auth } from './lib/api';
@@ -49,6 +50,7 @@ export function App() {
             <Route path="/categories" element={<Taxonomy />} />
             <Route path="/collections" element={<Collections />} />
             <Route path="/users" element={<Users />} />
+            <Route path="/settings" element={<Settings />} />
           </Route>
         </Route>
 

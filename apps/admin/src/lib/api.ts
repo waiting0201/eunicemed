@@ -55,6 +55,27 @@ export const auth = {
   get access() {
     return sessionStorage.getItem(ACCESS);
   },
+  /**
+   * 目前登入者的角色，取自 access token 的 `role` claim（JwtService 特地多發一份給前端）。
+   *
+   * <p>
+   * **只用來決定要不要顯示入口**，不是授權 —— 真正的檢查在 AppRouter。
+   * 解不開就當成沒有角色：少顯示一個選單項，不會多放行任何東西。
+   * </p>
+   */
+  get roles(): string[] {
+    const token = sessionStorage.getItem(ACCESS);
+    if (!token) return [];
+    try {
+      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const json = JSON.parse(
+        new TextDecoder().decode(Uint8Array.from(atob(payload), (c) => c.charCodeAt(0))),
+      ) as { role?: string | string[] };
+      return Array.isArray(json.role) ? json.role : json.role ? [json.role] : [];
+    } catch {
+      return [];
+    }
+  },
   set(access: string, refresh: string) {
     sessionStorage.setItem(ACCESS, access);
     sessionStorage.setItem(REFRESH, refresh);
@@ -215,6 +236,19 @@ export const api = {
   summary: () => request<Record<string, SummaryEntry>>('/admin/summary'),
 
   users: () => request<AdminUserRow[]>('/admin/users'),
+
+  // ── 資料備份（Admin only）────────────────────────────────────────────
+  listBackups: () => request<BackupJob[]>('/admin/backups'),
+
+  /** 只排隊，約一分鐘內由背景工作開始產生。已有進行中的工作時 409。 */
+  createBackup: () => request<BackupJob>('/admin/backups', { method: 'POST' }),
+
+  /**
+   * 15 分鐘的唯讀 SAS。**拿到後交給 `<a href>` 讓瀏覽器直接從 Blob 下載**，
+   * 不要用 fetch 收 blob —— 整包會先塞進分頁的記憶體，幾百 MB 就讓分頁當掉。
+   */
+  getBackupLink: (id: string) =>
+    request<{ url: string; expiresAt: string }>(`/admin/backups/${encodeURIComponent(id)}/link`),
 
   createUser: (body: unknown) =>
     request<AdminUserRow>('/admin/users', {
@@ -1074,4 +1108,22 @@ export type ContactDetail = ContactListItem & {
   ipAddress: string | null;
   /** reCAPTCHA v3 的 0.0–1.0 分數。未啟用或驗不成時為 null */
   recaptchaScore: number | null;
+};
+
+// ── 資料備份 ─────────────────────────────────────────────────────────────
+
+export type BackupStatus = 'queued' | 'running' | 'done' | 'failed';
+
+export type BackupJob = {
+  id: string;
+  status: BackupStatus;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdByName: string | null;
+  sizeBytes: number | null;
+  tableCount: number | null;
+  rowCount: number | null;
+  fileCount: number | null;
+  error: string | null;
 };

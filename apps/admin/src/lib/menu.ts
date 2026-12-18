@@ -11,7 +11,7 @@ import type { IconName } from '@/components/Icon';
  * <ul>
  *   <li><b>日常</b>：每天到每月會開。來信、產品上下架、發文章、改頁面。</li>
  *   <li><b>內容</b>：每季到每年。應用方案、FAQ、下載、據點。</li>
- *   <li><b>帳號</b>：系統管理，與內容無關。</li>
+ *   <li><b>系統</b>：帳號與網站設定（資料備份），與內容無關。</li>
  * </ul>
  *
  * <p>
@@ -32,6 +32,11 @@ export type MenuLink = {
    * 但它有一個同樣每天要回答的問題：**有幾封在等我**。
    */
   meter?: 'count';
+  /**
+   * 只有 Admin 看得到。**只是不顯示入口**，授權仍在 AppRouter ——
+   * 用在 Admin 以外的人點進去也只會拿到 403 的項目（例如內含個資的資料備份）。
+   */
+  adminOnly?: boolean;
 };
 
 export type MenuGroup = {
@@ -59,8 +64,11 @@ export const menuGroups: MenuGroup[] = [
     ],
   },
   {
-    label: '帳號',
-    items: [{ label: '使用者', url: '/users', icon: 'users' }],
+    label: '系統',
+    items: [
+      { label: '使用者', url: '/users', icon: 'users' },
+      { label: '網站設定', url: '/settings', icon: 'sliders', adminOnly: true },
+    ],
   },
 ];
 

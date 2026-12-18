@@ -321,6 +321,20 @@
 | GET | `/admin/contact-submissions/{id}` | 登入 | 單筆詳情 |
 | PATCH | `/admin/contact-submissions/{id}` | Editor+ | 只改狀態（received / handled / spam）；內容是訪客寫的，不可編輯 |
 
+### 後台：資料備份（網站設定）
+
+**Admin only，連清單都是** —— zip 內含表單收件匣的個資與後台帳號的密碼雜湊。
+授權規則 `(_, ["admin","backups", ..]) => Admins` 排在「其餘後台 GET 登入即可」之前。
+
+| Method | Path | 權限 | 說明 |
+|---|---|---|---|
+| GET | `/admin/backups` | Admin | 最近的備份工作（新到舊）。`status`：`queued`／`running`／`done`／`failed`；排隊或執行中超過 2 小時的顯示成 `failed`（執行中斷）。`Cache-Control: no-store` |
+| POST | `/admin/backups` | Admin | **只排隊**，回 **202**；由 `BackupFunction`（每分鐘的 Timer）撿起來跑。已有 queued／running 的工作回 **409** |
+| GET | `/admin/backups/{id}/link` | Admin | 15 分鐘、唯讀、單一 blob 的 SAS（`rscd=attachment; filename="eunicemed-backup-{台北時間}.zip"`，正式環境 `spr=https`）。`id` 必須是 32 位小寫 hex，否則 404；不是 `done` 的也 404。每簽一次記一筆 Warning log（操作者、來源 IP）|
+
+> 前端拿到 `url` 後交給 `<a href>` 讓瀏覽器直接從 Blob 下載，**不要用 fetch 收 blob**。
+> 只做匯出，不做還原。zip 格式與背景工作的設計見 [04](04-api.md) §6「資料備份」。
+
 ---
 
 ## 待實作

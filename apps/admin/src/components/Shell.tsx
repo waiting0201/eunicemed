@@ -43,6 +43,9 @@ export function Shell() {
 
   const { pathname } = useLocation();
 
+  // 只決定要不要顯示 Admin 專屬的入口；授權在 API 端（lib/menu.ts 的 adminOnly）
+  const isAdmin = auth.roles.includes('Admin');
+
   return (
     <div className={`app-wrap ${minified ? 'nav-minified' : ''} ${navOpen ? 'nav-open' : ''}`}>
       <header className="app-header">
@@ -76,12 +79,17 @@ export function Shell() {
 
       <aside className="app-sidebar">
         <nav className="flex-1 py-2">
-          {menuGroups.map((group) => (
-            <div key={group.label}>
-              <div className="nav-title">{group.label}</div>
-              {group.items.map((item) => renderLink(item))}
-            </div>
-          ))}
+          {menuGroups.map((group) => {
+            const items = group.items.filter((item) => !item.adminOnly || isAdmin);
+            return (
+              items.length > 0 && (
+                <div key={group.label}>
+                  <div className="nav-title">{group.label}</div>
+                  {items.map((item) => renderLink(item))}
+                </div>
+              )
+            );
+          })}
         </nav>
       </aside>
 

@@ -31,11 +31,27 @@ Flex Consumption **必須**有一個 Storage Account 存放部署包與 host met
 | 容器 | 存取層級 | 內容 |
 |------|----------|------|
 | `media` | **匿名讀取（Blob）** | 圖片、PDF；瀏覽器直接讀取 |
+| `media-originals` | 私有 | 上傳原檔，供 `reprocess` 重跑縮圖 |
+| `backups` | **私有** | 後台「網站設定 → 資料備份」的 zip 與 `jobs/*.json` 狀態檔。⚠️ **內含個資與密碼雜湊**，絕對不能改成公開；下載一律經 15 分鐘唯讀 SAS |
 | `deployment-package` | 私有 | Function App 部署 zip（`AzureWebJobsStorage` / 部署設定指向） |
 | `azure-webjobs-*`（自動建立） | 私有 | Functions host 內部使用 |
 
 - 媒體檔名採內容雜湊 → 上傳時一併寫入 `Cache-Control: public, max-age=31536000, immutable`。
 - 上傳走 API 代傳（圖片，SkiaSharp 縮圖）或 SAS 直傳（PDF），見 [11-media-specs.md](11-media-specs.md)。
+- **`backups` 容器有 30 天 lifecycle 規則**（`infra/main.bicep` 的 `managementPolicies`，規則名 `expire-backups-30d`）。
+  程式本身只留最近 5 份；這條是清理失敗時的第二道。
+  ⚠️ 帳戶的 management policy **只有一份、整份取代** —— 日後要加別的規則（例如 media 轉冷層），
+  一律加在同一個 `rules` 陣列裡；在入口網站手動加的規則會在下一次 infra 部署被洗掉。
+
+**資料備份的部署注意事項**（[04](04-api.md) §6「資料備份」）
+
+| 項目 | 說明 |
+|---|---|
+| 簽下載連結**不需要 AccountKey** | 正式站的程式以 Managed Identity 存取 Blob（`Storage__AccountName`），沒有金鑰可簽，改簽 **user delegation SAS** —— 需要 **Storage Blob Delegator** 角色，Bicep 早已為 PDF 直傳指派。若日後改用不帶金鑰的連線字串又拿掉 MI，簽連結會丟出寫明原因的例外 |
+| `functionTimeout` | `host.json` 設 `01:00:00`。備份跑在 Timer 裡，不受 HTTP 230 秒限制，上限就是這個 |
+| Timer 單例鎖 | 放在 `AzureWebJobsStorage`（已是連線字串），不需另設 |
+| 不用 Storage Queues 擴充 | 5.4.0～5.5.6 會讓 host 在 Core Tools 4.8.0 起不來；排程也刻意寫死、不用 `%Setting%` |
+| Function App 記憶體 | zip 是串流寫出，Blob 寫入緩衝 8MB，不會因為圖片多而吃記憶體 |
 
 ---
 
@@ -177,6 +193,7 @@ Flex Consumption **不支援 deployment slot**。API 部署即為就地更新（
 | `Jwt__Secret` | 隨機 32+ bytes | ⚠️ **每個請求 500**。鍵名不是 `Jwt__SigningKey`（程式讀 `Jwt:Secret`，見 `JwtService.cs`）。輪替會讓既有 token 全部失效 |
 | `Storage__AccountName` | `steunicemedprod` | 我們自己的媒體存取走 MI，不存金鑰 |
 | `Storage__MediaContainer` / `Storage__OriginalsContainer` | `media` / `media-originals` | |
+| `Storage__BackupsContainer` | `backups` | 選填，預設 `backups`。資料備份的私有容器 |
 | `Storage__PublicBaseUrl` | `https://steunicemedprod.blob.core.windows.net/media` | 前台圖片直連用 |
 | `Cors__AllowedOrigins` | `https://www.eunicemed.com` | 給 `/admin` 的瀏覽器 XHR 用 |
 | `Jwt__Issuer` / `Jwt__Audience` / `Jwt__ExpiryMinutes` / `Jwt__RefreshExpiryDays` | 選填 | 有預設值（`eunicemed-api` / `eunicemed-admin` / 15 / 30）|
@@ -432,6 +449,7 @@ az monitor app-insights query --app appi-eunicemed-prod -g EuniceMedUS \
 |------|------|
 | SQL 備份 | **由客戶負責**（自動備份 + PITR）。需向客戶確認保留天數與還原程序，並在 DB 遷移前確認還原點 |
 | Blob | 啟用 **soft delete（7–30 天）+ blob versioning**；LRS（無異地備援） |
+| 後台資料備份 | Admin 可在「網站設定」手動產生 DB（JSON）＋上傳檔的 zip，下載到站外保存。**與 Storage 同一個帳戶**，所以只有下載下來的那份才算異地備份。只匯出、不還原 |
 | 程式碼／設定 | Git + Bicep 可重建 SWA / Function App / Storage |
 | 機密 | 無 Key Vault → App Settings 內容需另行離線保管一份（密碼管理器） |
 | RPO/RTO | 受限於客戶 SQL 的備份設定；Blob 為 LRS，區域級災難無異地副本 —— 此風險需向客戶明示 |

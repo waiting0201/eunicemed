@@ -495,6 +495,11 @@ GET    /admin/contact-submissions/export # CSV
 
 # 使用者（Admin only）
 GET/POST/PUT/DELETE /admin/users[/{id}]
+
+# 資料備份（Admin only，連清單都是；只匯出不還原）
+GET  /admin/backups              # 最近 5 份 + 進行中的
+POST /admin/backups              # 只排隊，202；已有進行中 409
+GET  /admin/backups/{id}/link    # 15 分鐘唯讀 SAS
 ```
 
 **規則**
@@ -504,6 +509,46 @@ GET/POST/PUT/DELETE /admin/users[/{id}]
 - `syncInvariantFields: true`（後台預設）時，把標有 `x-localeInvariant` 的欄位一併寫入其他語系（見 [09-page-blocks.md](09-page-blocks.md) §9.3）。
 - **頁面區段沒有 Draft 狀態**：儲存即生效（純 SSR）。需要預覽未上線文案時走 Next.js Draft Mode + token。
 - 任何實體存檔後同步重建自身的 `MediaUsage` 列。
+
+### 資料備份
+
+後台「網站設定」的一顆按鈕：把整個資料庫與上傳檔打包成一個 zip。程式在
+`Services/BackupService.cs`、`Functions/BackupFunction.cs`、`Handlers/AdminBackupHandler.cs`。
+
+**流程：排隊 → Timer 執行 → SAS 下載**
+
+1. `POST /admin/backups` 只寫一個狀態檔 `backups/jobs/{id}.json`（`status=queued`）就回 202。
+   **不在 HTTP 請求裡組 zip** —— Functions 的 HTTP 請求約 230 秒就會被前端負載平衡切斷。
+2. `BackupFunction`（`TimerTrigger("0 */1 * * * *")`）每分鐘撿最早一份 queued 的來跑：
+   `running` → `done` 或 `failed`。Timer 是單例，同一時間只會有一份在跑。
+3. zip **串流**寫進私有容器 `backups/{yyyyMMdd-HHmmss}-{id}.zip`（台北時間），不在記憶體或暫存檔組整包。
+4. 只留最近 5 份（不論成敗），更舊的連同 zip 一起刪；Storage 的 30 天 lifecycle 規則是第二道（[07](07-azure-deployment.md) §1.1）。
+
+狀態放 Blob 而非資料庫：備份本身就在讀整個資料庫，也不必為此加一支 migration。
+
+**zip 內容**
+
+| 路徑 | 內容 |
+|---|---|
+| `db/{schema}.{table}.json` | 每張表一個 JSON 陣列，全部欄位、欄名照資料庫原名。表清單取自 EF 模型（**新增的表自動納入**），另補 `__EFMigrationsHistory`。`SqlDataReader`（SequentialAccess）逐列寫出。`datetime2` 照原值輸出、不帶 `Z`（本專案存的是 UTC）；`rowversion` 為 base64 |
+| `blobs/{container}/{相對路徑}` | `media` 與 `media-originals` 的原檔。圖片、PDF 用 `NoCompression`，其餘用 `Optimal`。**明確列舉容器**，不是列整個帳戶 —— 同一帳戶還有部署包、`azure-webjobs-*` 與 `backups` 本身 |
+| `manifest.json` | 產生時間（UTC）、操作者、最新 `MigrationId`、每張表筆數、每個容器的檔案數／位元組數／`missing`（列出後、下載前就被刪掉的檔案數）|
+
+**失敗處理**：原因寫進狀態檔（前 300 字），刪掉半成品 zip，**例外不往上拋** ——
+一份失敗的備份被平台重試只是多花幾倍時間。執行中被平台回收時狀態會停在 `running`，
+超過 2 小時即視為中斷，不會永遠擋住下一次。
+
+**為什麼不用 QueueTrigger**：`Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues`
+5.4.0～5.5.6 會把需要 .NET 10 `Microsoft.Extensions.Options` 的 SDK 拉進 host，
+Core Tools 4.8.0 上整個 Function App 起不來（NTI 專案實測）。排程刻意寫死、不用 `%Setting%`：
+app setting 漏設會讓 host 啟動失敗。
+
+**實作細節**
+
+- Create 模式的 `ZipArchive` 讀不到 `entry.Length`，Blob 寫入串流也不能讀 `Length` —— 大小一律用 `CountingStream` 自己數。
+- SAS：有帳戶金鑰（本機 Azurite 的連線字串）就直接簽；正式站走 Managed Identity，改簽
+  **user delegation SAS**（需 Storage Blob Delegator 角色，PDF 直傳早已指派）。`StartsOn` 往前抓 5 分鐘避免時鐘差。
+- `host.json` 的 `functionTimeout` 設為 `01:00:00`（Flex Consumption 預設 30 分鐘）。
 
 ### 媒體上傳與縮圖
 

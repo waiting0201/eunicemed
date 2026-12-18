@@ -148,6 +148,7 @@ var staticWebAppName = 'stapp-${namePrefix}-prod'
 var mediaContainer = 'media'
 var originalsContainer = 'media-originals'
 var deploymentContainer = 'deployment-package'
+var backupsContainer = 'backups'
 
 // ── Storage ────────────────────────────────────────────────────────────────
 // 一個帳戶同時放媒體與部署包（docs/07 §1.1）—— 方案上限是 4 個資源，
@@ -193,6 +194,44 @@ resource deploymentPackage 'Microsoft.Storage/storageAccounts/blobServices/conta
   parent: blobService
   name: deploymentContainer
   properties: { publicAccess: 'None' }
+}
+
+// 後台「網站設定 → 資料備份」的 zip 與狀態檔（BackupService）。
+// ⚠️ 內含個資與密碼雜湊：**必須**是私有容器。下載一律經 15 分鐘的唯讀 SAS。
+resource backups 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: backupsContainer
+  properties: { publicAccess: 'None' }
+}
+
+// 備份的第二道清理：程式只保留最近 5 份，但清理失敗或停用後台時，
+// 這條規則保證任何備份最多留 30 天。範圍只限 backups/ 這個容器
+// —— prefixMatch 的第一段是容器名，不會誤刪 media。
+resource lifecycle 'Microsoft.Storage/storageAccounts/managementPolicies@2023-05-01' = {
+  parent: storage
+  name: 'default'
+  properties: {
+    policy: {
+      rules: [
+        {
+          name: 'expire-backups-30d'
+          enabled: true
+          type: 'Lifecycle'
+          definition: {
+            filters: {
+              blobTypes: [ 'blockBlob' ]
+              prefixMatch: [ '${backupsContainer}/' ]
+            }
+            actions: {
+              baseBlob: {
+                delete: { daysAfterModificationGreaterThan: 30 }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
 }
 
 // ── 監控（Flex Consumption 的必要條件，不是選配）──────────────────────────
@@ -318,6 +357,10 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         {
           name: 'Storage__OriginalsContainer'
           value: originalsContainer
+        }
+        {
+          name: 'Storage__BackupsContainer'
+          value: backupsContainer
         }
         {
           name: 'Storage__PublicBaseUrl'

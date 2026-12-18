@@ -805,6 +805,32 @@ master 覆寫成 800px，而第一列的 `Width` 還寫著 1200 —— 資料與
 處置：用 `lsof -nP -tiTCP:{port} -sTCP:LISTEN` 取 PID 比對，或直接檢查 log 有無 `EADDRINUSE`。
 （與先前把 `DELETE` 的錯誤導到 `/dev/null` 是同一類錯誤：把「沒看到失敗」當成「成功」。）
 
+### 2026-12-18 · 環境變數蓋不過 `local.settings.json` 的 `ConnectionStrings`
+
+想用 `export ConnectionStrings__DefaultConnection=...` 讓 `func start` 連到另一個測試資料庫，
+結果 host 照樣連回 `EuniceMedDb`。Core Tools 對 `Values` 底下的鍵會印
+「Skipping 'X' from local settings as it's already defined in current environment variables」，
+**但 `ConnectionStrings` 區段不走這條規則**，沒有任何提示就用了檔案裡的值。
+（那次沒有待套用的 migration、User 表非空、區段同步沒有變更，所以開發 DB 沒被寫入，純屬運氣。）
+
+**要連獨立的測試 DB，正確作法**：先在原專案 `dotnet build`，把 `bin/Debug/net10.0` 複製到別處，
+改那份複本裡的 `local.settings.json`，再在複本目錄 `func host start --port 7181`。
+（直接複製整個 Api 專案到 `/private/tmp` 底下 build 會撞 MSB3552 `**/*.resx` glob 錯誤。）
+**啟動後第一件事是確認 `sys.databases` 裡多了測試 DB**，不要等到資料跑完才發現。
+
+另外兩件同場加映：
+- `func` 收到 `SIGTERM`（`pkill`／`kill`）**不會結束**，dotnet worker 會變成孤兒繼續跑（含 Timer）。
+  要 `kill -9` host 並一起殺掉它的子程序（`pgrep -P <pid>`），再用 `lsof` 確認 port 已釋放。
+- Azurite 的預設金鑰少打一個字元，SDK 只會說「No valid combination of account information found」，
+  而 Timer 的 listener 會先失敗一次再「重試成功」，看起來像是 Timer 擴充的問題。金鑰從容器裡撈，不要憑記憶打。
+
+### 2026-12-18 · 資料備份不用 QueueTrigger、也不在 HTTP 請求裡組 zip
+
+兩條都是 NTI 專案先踩過的，照搬結論：HTTP 請求約 230 秒會被切斷，所以按鈕只排隊；
+`Worker.Extensions.Storage.Queues` 5.4.0～5.5.6 會讓 Core Tools 4.8.0 的 host 起不來，所以用 Timer（且是單例）。
+另一個只有本專案才有的差異：**正式站沒有 AccountKey**（程式走 MI），下載 SAS 要簽 user delegation SAS，
+沿用 PDF 直傳已有的 Storage Blob Delegator 角色。見 [04](04-api.md) §6「資料備份」。
+
 ### 2026-08-17 · facet 計數必須與列表用同一組條件，否則數字會騙人
 
 `GetFacetRowsAsync` 初版沒 join 翻譯表，理由是「產品是否存在與語系無關」——**那是錯的**。
